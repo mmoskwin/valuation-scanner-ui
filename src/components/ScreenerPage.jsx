@@ -34,6 +34,9 @@ const COLUMNS = [
   { key: 'sbc_to_revenue', label: 'SBC/rev' },
   { key: 'net_debt_to_ebitda', label: 'ND/EBITDA' },
   { key: 'return_90s', label: '90-session return' },
+  { key: 'volatility_252s', label: 'Vol 1y' },
+  { key: 'max_drawdown_252s', label: 'Max DD 1y' },
+  { key: 'beta_252s', label: 'Beta' },
 ];
 
 export default function ScreenerPage({ onOpenCompany }) {

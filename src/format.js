@@ -1,6 +1,6 @@
 // Formatting by metric unit (mirrors backend MetricValue units):
 // ratio = fraction shown as %, pct = already percent, pp = percentage points,
-// x = multiple, usd = dollars.
+// x = multiple, usd = dollars, years.
 export function fmtValue(value, unit) {
   if (value === null || value === undefined || value === '') return '—';
   const v = Number(value);
@@ -16,6 +16,8 @@ export function fmtValue(value, unit) {
       return `${v.toFixed(2)}×`;
     case 'usd':
       return fmtUsd(v);
+    case 'years':
+      return `${v.toFixed(1)} yr`;
     default:
       return v.toFixed(2);
   }

@@ -34,6 +34,41 @@ const COMPONENT_LABELS = {
   revenue_growth: 'Revenue growth',
 };
 
+// Shown in their own Risk section, in this order; everything else goes in the main metrics table.
+const RISK_METRICS = [
+  'volatility_252s', 'downside_volatility_252s', 'max_drawdown_252s', 'drawdown_from_high_252s', 'beta_252s',
+  'avg_dollar_volume_63s', 'debt_to_equity', 'net_debt_to_ebitda', 'cash_runway_years', 'share_dilution_yoy',
+  'operating_margin_stdev_8q', 'cash_conversion',
+];
+
+function MetricsTable({ metrics }) {
+  return (
+    <Table size="small">
+      <TableHead>
+        <TableRow>
+          <TableCell>Metric</TableCell><TableCell align="right">Value</TableCell><TableCell>Status</TableCell>
+          <TableCell>Note</TableCell><TableCell>Inputs (provenance)</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {metrics.map((m) => (
+          <TableRow key={m.name}>
+            <TableCell>{m.label}</TableCell>
+            <TableCell align="right">{m.value == null ? '—' : fmtValue(m.value, m.unit)}</TableCell>
+            <TableCell><Chip size="small" variant="outlined" color={m.status === 'VALID' ? 'success' : m.status === 'STALE' ? 'warning' : m.status === 'INVALID' ? 'error' : 'default'} label={m.status} sx={{ height: 20, fontSize: 11 }} /></TableCell>
+            <TableCell sx={{ color: 'text.secondary', maxWidth: 260 }}>{m.note}</TableCell>
+            <TableCell>
+              <Tooltip title={<pre style={{ margin: 0, fontSize: 11 }}>{JSON.stringify(m.inputs, null, 2)}</pre>}>
+                <Typography variant="caption" color="text.secondary" sx={{ cursor: 'help' }}>{Object.keys(m.inputs || {}).length} inputs · {m.formulaVersion}</Typography>
+              </Tooltip>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
 function WatchlistAdd({ securityId }) {
   const { data: lists } = useApi('/api/watchlists');
   const [msg, setMsg] = useState(null);
@@ -60,6 +95,8 @@ export default function CompanyPage({ id, onBack }) {
   const s = d.security;
   const score = d.score;
   const unitOf = Object.fromEntries(d.metrics.map((m) => [m.name, m.unit]));
+  const riskMetrics = RISK_METRICS.map((name) => d.metrics.find((m) => m.name === name)).filter(Boolean);
+  const otherMetrics = d.metrics.filter((m) => !RISK_METRICS.includes(m.name));
   const priceSeries = [{ name: 'Close', points: d.prices.map((p) => ({ x: p.date, y: Number(p.close) })) }];
   const scoreSeries = [{ name: 'Score', points: d.scoreHistory.map((p) => ({ x: p.asOf, y: p.score })) }];
   const epsSeries = [{ name: `Consensus EPS FY${Number(d.asOf.slice(0, 4)) + 1}`, points: d.estimates.map((e) => ({ x: e.estimateAsOf, y: Number(e.consensusEps) })) }];
@@ -141,30 +178,18 @@ export default function CompanyPage({ id, onBack }) {
         </Grid>
       </Grid>
 
+      {riskMetrics.length > 0 && (
+        <Section title={`Risk as of ${d.asOf}`}>
+          <MetricsTable metrics={riskMetrics} />
+          <Disclaimer>
+            Price risk uses daily adjusted-close returns over trailing trading sessions; beta is against the benchmark index.
+            Balance-sheet risk uses the latest reported quarters. Informational only: not part of the score.
+          </Disclaimer>
+        </Section>
+      )}
+
       <Section title={`Metrics as of ${d.asOf}`}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Metric</TableCell><TableCell align="right">Value</TableCell><TableCell>Status</TableCell>
-              <TableCell>Note</TableCell><TableCell>Inputs (provenance)</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {d.metrics.map((m) => (
-              <TableRow key={m.name}>
-                <TableCell>{m.label}</TableCell>
-                <TableCell align="right">{m.value == null ? '—' : fmtValue(m.value, m.unit)}</TableCell>
-                <TableCell><Chip size="small" variant="outlined" color={m.status === 'VALID' ? 'success' : m.status === 'STALE' ? 'warning' : m.status === 'INVALID' ? 'error' : 'default'} label={m.status} sx={{ height: 20, fontSize: 11 }} /></TableCell>
-                <TableCell sx={{ color: 'text.secondary', maxWidth: 260 }}>{m.note}</TableCell>
-                <TableCell>
-                  <Tooltip title={<pre style={{ margin: 0, fontSize: 11 }}>{JSON.stringify(m.inputs, null, 2)}</pre>}>
-                    <Typography variant="caption" color="text.secondary" sx={{ cursor: 'help' }}>{Object.keys(m.inputs || {}).length} inputs · {m.formulaVersion}</Typography>
-                  </Tooltip>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <MetricsTable metrics={otherMetrics} />
       </Section>
 
       <Section title="Anomalies">

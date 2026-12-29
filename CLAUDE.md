@@ -8,3 +8,4 @@ Vite + React 18 + MUI v5, plain JSX, no TypeScript, no test runner. Backend: `~/
 - Metric units (`ratio`/`pct`/`pp`/`x`/`usd`) are formatted by `format.js#fmtValue`. Always render metrics through `MetricCell` so non-VALID statuses are labelled; never show missing as 0.
 - Charts: `components/LineChart.jsx` (inline SVG; one y-axis; colors `VIZ.series` by fixed entity order; legend + direct labels for ≥2 series; crosshair tooltip). Status colors (`STATUS`) are never series colors.
 - Copy must keep the disclaimers: synthetic data banner, "relative ranks, not recommendations", thresholds illustrative, fixture research "not AI".
+- Verifying: changes only reach :8080 after `./deploy.sh` and a backend rebuild. Screenshot procedure (Playwright, nav-by-click) is in the backend CLAUDE.md under "Verifying UI changes".

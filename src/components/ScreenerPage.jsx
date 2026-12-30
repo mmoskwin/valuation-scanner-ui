@@ -36,7 +36,8 @@ const COLUMNS = [
   { key: 'return_90s', label: '90-session return' },
   { key: 'volatility_252s', label: 'Vol 1y' },
   { key: 'max_drawdown_252s', label: 'Max DD 1y' },
-  { key: 'beta_252s', label: 'Beta' },
+  { key: 'beta_3y_weekly', label: 'Beta 3y' },
+  { key: 'beta_252s', label: 'Beta 1y' },
 ];
 
 export default function ScreenerPage({ onOpenCompany }) {
@@ -45,15 +46,21 @@ export default function ScreenerPage({ onOpenCompany }) {
   const [rankedOnly, setRankedOnly] = useState(false);
   const [asOf, setAsOf] = useState('');
   const [sort, setSort] = useState({ key: 'rank', dir: 'asc' });
-  const { data: dates } = useApi('/api/scores/dates');
+  const [strategyId, setStrategyId] = useState('');
+  const { data: allStrategies } = useApi('/api/strategies');
+  // Latest version of each strategy (the list is newest-first per name); all of them are scored every run.
+  const strategies = (allStrategies || []).filter((s, i, a) => a.findIndex((x) => x.name === s.name) === i);
+  const chosen = strategies.find((s) => String(s.id) === String(strategyId)) || strategies.find((s) => s.active);
+  const { data: dates } = useApi(`/api/scores/dates${strategyId ? `?strategyId=${strategyId}` : ''}`);
 
   const url = useMemo(() => {
     const p = new URLSearchParams({ sort: sort.key, dir: sort.dir, size: '500', rankedOnly: String(rankedOnly) });
     if (q) p.set('q', q);
     if (industry) p.set('industry', industry);
     if (asOf) p.set('asOf', asOf);
+    if (strategyId) p.set('strategyId', strategyId);
     return `/api/scores?${p}`;
-  }, [q, industry, rankedOnly, asOf, sort]);
+  }, [q, industry, rankedOnly, asOf, sort, strategyId]);
   const { data, error, loading } = useApi(url);
   const { data: allSecurities } = useApi('/api/securities');
   const industries = Array.from(new Set((allSecurities || []).filter((s) => s.sector !== 'Benchmark').map((s) => s.industry))).sort();
@@ -66,7 +73,10 @@ export default function ScreenerPage({ onOpenCompany }) {
       <TableSortLabel active={sort.key === key} direction={sort.key === key ? sort.dir : 'asc'} onClick={() => sortBy(key)}>{label}</TableSortLabel>
     </TableCell>
   );
-  const csvHref = `/api/scores/export.csv${asOf ? `?asOf=${asOf}` : ''}`;
+  const csvParams = new URLSearchParams();
+  if (asOf) csvParams.set('asOf', asOf);
+  if (strategyId) csvParams.set('strategyId', strategyId);
+  const csvHref = `/api/scores/export.csv${csvParams.toString() ? `?${csvParams}` : ''}`;
 
   return (
     <>
@@ -75,7 +85,13 @@ export default function ScreenerPage({ onOpenCompany }) {
         subtitle={data ? `${data.total} securities · as of ${data.asOf} · strategy ${data.strategy.name} v${data.strategy.version}` : null}
         actions={<Button size="small" variant="outlined" startIcon={<DownloadIcon />} href={csvHref}>Export CSV</Button>}
       />
-      <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', gap: 1.5, mb: chosen?.notes ? 0.5 : 2, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField size="small" label="Strategy" select value={strategyId || (chosen ? String(chosen.id) : '')}
+          onChange={(e) => { setStrategyId(e.target.value); setAsOf(''); }} sx={{ minWidth: 220 }}>
+          {strategies.map((s) => (
+            <MenuItem key={s.id} value={String(s.id)}>{s.name} v{s.version}{s.active ? ' (active)' : ''}</MenuItem>
+          ))}
+        </TextField>
         <TextField size="small" label="As of" select value={asOf} onChange={(e) => setAsOf(e.target.value)} sx={{ minWidth: 150 }}>
           <MenuItem value="">Latest</MenuItem>
           {(dates || []).map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
@@ -87,6 +103,7 @@ export default function ScreenerPage({ onOpenCompany }) {
         </TextField>
         <FormControlLabel control={<Switch checked={rankedOnly} onChange={(e) => setRankedOnly(e.target.checked)} />} label="Ranked only" />
       </Box>
+      {chosen?.notes && <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>{chosen.notes}</Typography>}
       <Loading loading={loading} error={error} />
       {data && (
         <TableContainer component={Paper} variant="outlined" sx={{ opacity: loading ? 0.6 : 1 }}>

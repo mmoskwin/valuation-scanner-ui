@@ -34,19 +34,28 @@ const COMPONENT_LABELS = {
   net_debt_to_ebitda: 'Net debt / EBITDA (lower better)',
   fcf_yield: 'FCF yield',
   revenue_growth: 'Revenue growth',
+  forward_pe: 'Forward P/E (lower better)',
+  operating_margin: 'Operating margin',
+  cash_conversion: 'Cash conversion',
+  debt_to_equity: 'Debt / equity (lower better)',
+  share_dilution: 'Share dilution (lower better)',
+  volatility: 'Volatility (lower better)',
+  max_drawdown: 'Max drawdown (shallower better)',
+  beta_3y: 'Beta 3y weekly (lower better)',
 };
 
 // Shown in their own Risk section, in this order; everything else goes in the main metrics table.
-// Beta is shown in both: first in the main table, and with the other price risk.
+// The 3-year weekly beta (the long-term measure) is shown in both: first in the main table, and with the other price risk.
 const RISK_METRICS = [
-  'volatility_252s', 'downside_volatility_252s', 'max_drawdown_252s', 'drawdown_from_high_252s', 'beta_252s',
+  'beta_3y_weekly', 'beta_252s', 'volatility_252s', 'downside_volatility_252s', 'max_drawdown_252s', 'drawdown_from_high_252s',
   'avg_dollar_volume_63s', 'debt_to_equity', 'net_debt_to_ebitda', 'cash_runway_years', 'share_dilution_yoy',
   'operating_margin_stdev_8q', 'cash_conversion',
 ];
 
 // Beta has no note of its own; its correlation (in the inputs) says how much to trust it.
-const noteOf = (m) => (m.name === 'beta_252s' && m.inputs?.correlation != null
-  ? `correlation ${Number(m.inputs.correlation).toFixed(2)} over ${m.inputs.overlapSessions} sessions` : m.note);
+const BETAS = ['beta_252s', 'beta_3y_weekly'];
+const noteOf = (m) => (BETAS.includes(m.name) && m.inputs?.correlation != null
+  ? `correlation ${Number(m.inputs.correlation).toFixed(2)} over ${m.inputs.overlapSessions ?? m.inputs.weeklyReturns} ${m.inputs.weeklyReturns ? 'weeks' : 'sessions'}` : m.note);
 
 /** Server reading (MetricInterpretation) for one metric: band label chip + band and peer rank. */
 function ReadingCell({ r, note }) {
@@ -81,7 +90,7 @@ function MetricsTable({ metrics, readings = {} }) {
             <TableCell><Chip size="small" variant="outlined" color={m.status === 'VALID' ? 'success' : m.status === 'STALE' ? 'warning' : m.status === 'INVALID' ? 'error' : 'default'} label={m.status} sx={{ height: 20, fontSize: 11 }} /></TableCell>
             <TableCell sx={{ maxWidth: 420 }}>
               <ReadingCell r={readings[m.name]} note={noteOf(m)} />
-              {readings[m.name] && m.name === 'beta_252s' && <Typography variant="caption" color="text.secondary">{noteOf(m)}</Typography>}
+              {readings[m.name] && BETAS.includes(m.name) && <Typography variant="caption" color="text.secondary">{noteOf(m)}</Typography>}
             </TableCell>
             <TableCell>
               <Tooltip title={<pre style={{ margin: 0, fontSize: 11 }}>{JSON.stringify(m.inputs, null, 2)}</pre>}>
@@ -92,6 +101,30 @@ function MetricsTable({ metrics, readings = {} }) {
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+/** Shown for on-demand lookups: not in the universe, so not scored or refreshed by the daily run. */
+function LookupBanner({ ticker }) {
+  const [state, setState] = useState(null);
+  async function add() {
+    try {
+      const r = await api('/api/tickers', { method: 'POST', body: { tickers: [ticker] } });
+      setState(r.added.length || r.alreadyListed.length
+        ? { ok: true, text: `Added ${ticker}. It will be scored and refreshed from the next ingestion run.` }
+        : { ok: false, text: r.rejected.map((x) => x.reason).join('; ') });
+    } catch (e) {
+      setState({ ok: false, text: e.message });
+    }
+  }
+  if (state?.ok) return <Alert severity="success" sx={{ mb: 2 }}>{state.text}</Alert>;
+  return (
+    <Alert severity="info" sx={{ mb: 2 }}
+      action={<Button color="inherit" size="small" onClick={add}>Add to ticker list</Button>}>
+      Looked up on demand. {ticker} isn&apos;t in your ticker list, so it has no score, isn&apos;t refreshed by the daily run, and is
+      compared against your universe without being part of it. Looking it up again refreshes its data.
+      {state && !state.ok && <Box sx={{ color: 'error.main', mt: 0.5 }}>{state.text}</Box>}
+    </Alert>
   );
 }
 
@@ -123,7 +156,7 @@ export default function CompanyPage({ id, onBack }) {
   const unitOf = Object.fromEntries(d.metrics.map((m) => [m.name, m.unit]));
   const readings = d.interpretation?.metrics || {};
   const riskMetrics = RISK_METRICS.map((name) => d.metrics.find((m) => m.name === name)).filter(Boolean);
-  const beta = d.metrics.find((m) => m.name === 'beta_252s');
+  const beta = d.metrics.find((m) => m.name === 'beta_3y_weekly');
   const otherMetrics = [...(beta ? [beta] : []), ...d.metrics.filter((m) => !RISK_METRICS.includes(m.name))];
   const priceSeries = [{ name: 'Close', points: d.prices.map((p) => ({ x: p.date, y: Number(p.close) })) }];
   const scoreSeries = [{ name: 'Score', points: d.scoreHistory.map((p) => ({ x: p.asOf, y: p.score })) }];
@@ -142,6 +175,7 @@ export default function CompanyPage({ id, onBack }) {
         <WatchlistAdd securityId={s.id} />
       </Box>
 
+      {d.inUniverse === false && <LookupBanner ticker={s.ticker} />}
       <AtAGlance d={d} />
 
       <Grid container spacing={2}>

@@ -13,6 +13,7 @@ import Box from '@mui/material/Box';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import useApi from '../useApi';
+import QuickLookup from './QuickLookup';
 import { fmtDateTime, fmtPct, fmtScore, RULE_LABELS } from '../format';
 import { Disclaimer, Loading, MetricCell, PageTitle, Section, SeverityChip } from './common';
 
@@ -48,7 +49,8 @@ export default function DashboardPage({ onOpenCompany, onNavigate }) {
   const f = d?.freshness;
   return (
     <>
-      <PageTitle title="Dashboard" subtitle={d?.strategy ? `Strategy ${d.strategy.name} v${d.strategy.version}` : null} />
+      <PageTitle title="Dashboard" subtitle={d?.strategy ? `Strategy ${d.strategy.name} v${d.strategy.version}` : null}
+        actions={d?.asOf ? <QuickLookup onOpenCompany={onOpenCompany} /> : null} />
       <Loading loading={loading && !d} error={error} />
       {d && !d.asOf && (
         <Alert severity="info" sx={{ mb: 2 }}>No scores yet. Use “Run ingestion” in the header to load data.</Alert>

@@ -11,6 +11,7 @@ import CompanyPage from './components/CompanyPage';
 import AnomaliesPage from './components/AnomaliesPage';
 import WatchlistsPage from './components/WatchlistsPage';
 import TickersPage from './components/TickersPage';
+import ScreensPage from './components/ScreensPage';
 import StrategiesPage from './components/StrategiesPage';
 import BacktestsPage from './components/BacktestsPage';
 import HealthPage from './components/HealthPage';
@@ -39,6 +40,7 @@ export default function App() {
   if (companyId) content = <CompanyPage id={companyId} onBack={() => setCompanyId(null)} key={`c-${companyId}-${refreshKey}`} />;
   else if (page === 'Dashboard') content = <DashboardPage key={k} onOpenCompany={open} onNavigate={navigate} />;
   else if (page === 'Screener') content = <ScreenerPage key={k} onOpenCompany={open} />;
+  else if (page === 'Screens') content = <ScreensPage key={k} onOpenCompany={open} />;
   else if (page === 'Anomalies') content = <AnomaliesPage key={k} onOpenCompany={open} />;
   else if (page === 'Watchlists') content = <WatchlistsPage key={k} onOpenCompany={open} />;
   else if (page === 'Tickers') content = <TickersPage key={k} onOpenCompany={open} />;

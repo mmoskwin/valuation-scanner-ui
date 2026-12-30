@@ -9,6 +9,7 @@ import DashboardIcon from '@mui/icons-material/SpaceDashboard';
 import TableChartIcon from '@mui/icons-material/TableChart';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import BookmarksIcon from '@mui/icons-material/Bookmarks';
+import ListAltIcon from '@mui/icons-material/ListAlt';
 import TuneIcon from '@mui/icons-material/Tune';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
@@ -18,6 +19,7 @@ const ITEMS = [
   { page: 'Screener', icon: <TableChartIcon /> },
   { page: 'Anomalies', icon: <WarningAmberIcon /> },
   { page: 'Watchlists', icon: <BookmarksIcon /> },
+  { page: 'Tickers', icon: <ListAltIcon /> },
   { page: 'Scoring', icon: <TuneIcon /> },
   { page: 'Backtests', icon: <TimelineIcon /> },
   { page: 'Data health', icon: <MonitorHeartIcon /> },

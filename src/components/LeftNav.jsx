@@ -10,6 +10,7 @@ import TableChartIcon from '@mui/icons-material/TableChart';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import BookmarksIcon from '@mui/icons-material/Bookmarks';
 import ListAltIcon from '@mui/icons-material/ListAlt';
+import FilterAltIcon from '@mui/icons-material/FilterAltOutlined';
 import TuneIcon from '@mui/icons-material/Tune';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
@@ -17,6 +18,7 @@ import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 const ITEMS = [
   { page: 'Dashboard', icon: <DashboardIcon /> },
   { page: 'Screener', icon: <TableChartIcon /> },
+  { page: 'Screens', icon: <FilterAltIcon /> },
   { page: 'Anomalies', icon: <WarningAmberIcon /> },
   { page: 'Watchlists', icon: <BookmarksIcon /> },
   { page: 'Tickers', icon: <ListAltIcon /> },

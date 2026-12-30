@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import Box from '@mui/material/Box';
@@ -10,6 +10,7 @@ import ScreenerPage from './components/ScreenerPage';
 import CompanyPage from './components/CompanyPage';
 import AnomaliesPage from './components/AnomaliesPage';
 import WatchlistsPage from './components/WatchlistsPage';
+import TickersPage from './components/TickersPage';
 import StrategiesPage from './components/StrategiesPage';
 import BacktestsPage from './components/BacktestsPage';
 import HealthPage from './components/HealthPage';
@@ -30,6 +31,8 @@ export default function App() {
   }
 
   const open = (id) => setCompanyId(id);
+  // Opening a company (or going back) starts at the top, where its summary is.
+  useEffect(() => { window.scrollTo(0, 0); }, [companyId, page]);
   const k = `${page}-${refreshKey}`;
 
   let content;
@@ -38,6 +41,7 @@ export default function App() {
   else if (page === 'Screener') content = <ScreenerPage key={k} onOpenCompany={open} />;
   else if (page === 'Anomalies') content = <AnomaliesPage key={k} onOpenCompany={open} />;
   else if (page === 'Watchlists') content = <WatchlistsPage key={k} onOpenCompany={open} />;
+  else if (page === 'Tickers') content = <TickersPage key={k} onOpenCompany={open} />;
   else if (page === 'Scoring') content = <StrategiesPage key={k} />;
   else if (page === 'Backtests') content = <BacktestsPage key={k} />;
   else content = <HealthPage key={k} />;

@@ -20,6 +20,8 @@ import { fmtPct, fmtScore, fmtValue } from '../format';
 import { Disclaimer, Loading, MetricCell, RankedChip, Section } from './common';
 import LineChart from './LineChart';
 import AnomalyCard from './AnomalyCard';
+import TechnicalCharts from './TechnicalCharts';
+import AtAGlance, { TONE_COLOR } from './AtAGlance';
 
 const COMPONENT_LABELS = {
   forward_peg: 'Forward PEG (lower better)',
@@ -35,28 +37,52 @@ const COMPONENT_LABELS = {
 };
 
 // Shown in their own Risk section, in this order; everything else goes in the main metrics table.
+// Beta is shown in both: first in the main table, and with the other price risk.
 const RISK_METRICS = [
   'volatility_252s', 'downside_volatility_252s', 'max_drawdown_252s', 'drawdown_from_high_252s', 'beta_252s',
   'avg_dollar_volume_63s', 'debt_to_equity', 'net_debt_to_ebitda', 'cash_runway_years', 'share_dilution_yoy',
   'operating_margin_stdev_8q', 'cash_conversion',
 ];
 
-function MetricsTable({ metrics }) {
+// Beta has no note of its own; its correlation (in the inputs) says how much to trust it.
+const noteOf = (m) => (m.name === 'beta_252s' && m.inputs?.correlation != null
+  ? `correlation ${Number(m.inputs.correlation).toFixed(2)} over ${m.inputs.overlapSessions} sessions` : m.note);
+
+/** Server reading (MetricInterpretation) for one metric: band label chip + band and peer rank. */
+function ReadingCell({ r, note }) {
+  if (!r) return <Typography variant="body2" color="text.secondary">{note}</Typography>;
+  return (
+    <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start' }}>
+      <Chip size="small" variant="outlined" color={TONE_COLOR[r.tone] || 'default'} label={r.label}
+        sx={{ height: 20, fontSize: 11, flexShrink: 0, mt: '1px' }} />
+      <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5 }}>{r.text}</Typography>
+    </Box>
+  );
+}
+
+function MetricsTable({ metrics, readings = {} }) {
   return (
     <Table size="small">
       <TableHead>
         <TableRow>
           <TableCell>Metric</TableCell><TableCell align="right">Value</TableCell><TableCell>Status</TableCell>
-          <TableCell>Note</TableCell><TableCell>Inputs (provenance)</TableCell>
+          <TableCell sx={{ minWidth: 300 }}>Reading</TableCell><TableCell>Inputs (provenance)</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>
         {metrics.map((m) => (
           <TableRow key={m.name}>
-            <TableCell>{m.label}</TableCell>
+            <TableCell>
+              <Tooltip title={readings[m.name]?.meaning || ''} disableHoverListener={!readings[m.name]?.meaning}>
+                <span style={{ cursor: readings[m.name]?.meaning ? 'help' : undefined }}>{m.label}</span>
+              </Tooltip>
+            </TableCell>
             <TableCell align="right">{m.value == null ? '—' : fmtValue(m.value, m.unit)}</TableCell>
             <TableCell><Chip size="small" variant="outlined" color={m.status === 'VALID' ? 'success' : m.status === 'STALE' ? 'warning' : m.status === 'INVALID' ? 'error' : 'default'} label={m.status} sx={{ height: 20, fontSize: 11 }} /></TableCell>
-            <TableCell sx={{ color: 'text.secondary', maxWidth: 260 }}>{m.note}</TableCell>
+            <TableCell sx={{ maxWidth: 420 }}>
+              <ReadingCell r={readings[m.name]} note={noteOf(m)} />
+              {readings[m.name] && m.name === 'beta_252s' && <Typography variant="caption" color="text.secondary">{noteOf(m)}</Typography>}
+            </TableCell>
             <TableCell>
               <Tooltip title={<pre style={{ margin: 0, fontSize: 11 }}>{JSON.stringify(m.inputs, null, 2)}</pre>}>
                 <Typography variant="caption" color="text.secondary" sx={{ cursor: 'help' }}>{Object.keys(m.inputs || {}).length} inputs · {m.formulaVersion}</Typography>
@@ -95,8 +121,10 @@ export default function CompanyPage({ id, onBack }) {
   const s = d.security;
   const score = d.score;
   const unitOf = Object.fromEntries(d.metrics.map((m) => [m.name, m.unit]));
+  const readings = d.interpretation?.metrics || {};
   const riskMetrics = RISK_METRICS.map((name) => d.metrics.find((m) => m.name === name)).filter(Boolean);
-  const otherMetrics = d.metrics.filter((m) => !RISK_METRICS.includes(m.name));
+  const beta = d.metrics.find((m) => m.name === 'beta_252s');
+  const otherMetrics = [...(beta ? [beta] : []), ...d.metrics.filter((m) => !RISK_METRICS.includes(m.name))];
   const priceSeries = [{ name: 'Close', points: d.prices.map((p) => ({ x: p.date, y: Number(p.close) })) }];
   const scoreSeries = [{ name: 'Score', points: d.scoreHistory.map((p) => ({ x: p.asOf, y: p.score })) }];
   const epsSeries = [{ name: `Consensus EPS FY${Number(d.asOf.slice(0, 4)) + 1}`, points: d.estimates.map((e) => ({ x: e.estimateAsOf, y: Number(e.consensusEps) })) }];
@@ -113,6 +141,8 @@ export default function CompanyPage({ id, onBack }) {
         <Box sx={{ flexGrow: 1 }} />
         <WatchlistAdd securityId={s.id} />
       </Box>
+
+      <AtAGlance d={d} />
 
       <Grid container spacing={2}>
         <Grid item xs={12} md={4}>
@@ -178,9 +208,11 @@ export default function CompanyPage({ id, onBack }) {
         </Grid>
       </Grid>
 
+      <TechnicalCharts id={s.id} />
+
       {riskMetrics.length > 0 && (
         <Section title={`Risk as of ${d.asOf}`}>
-          <MetricsTable metrics={riskMetrics} />
+          <MetricsTable metrics={riskMetrics} readings={readings} />
           <Disclaimer>
             Price risk uses daily adjusted-close returns over trailing trading sessions; beta is against the benchmark index.
             Balance-sheet risk uses the latest reported quarters. Informational only: not part of the score.
@@ -189,7 +221,7 @@ export default function CompanyPage({ id, onBack }) {
       )}
 
       <Section title={`Metrics as of ${d.asOf}`}>
-        <MetricsTable metrics={otherMetrics} />
+        <MetricsTable metrics={otherMetrics} readings={readings} />
       </Section>
 
       <Section title="Anomalies">

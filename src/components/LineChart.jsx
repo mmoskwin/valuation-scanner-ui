@@ -14,8 +14,13 @@ import { VIZ } from '../theme';
  * - Crosshair snaps to the nearest date and lists every series; arrow keys move it.
  *
  * series: [{ name, points: [{ x: 'YYYY-MM-DD', y: number|null }] }]
+ * yDomain: optional fixed [lo, hi] (e.g. [0, 100] for oscillators)
+ * refLines: optional y values drawn as dashed reference lines (e.g. RSI 30/70)
+ * bars: optional { name, points } drawn as columns from zero (e.g. MACD histogram); takes the
+ *   palette slot after the lines and appears in the legend and tooltip like a series.
  */
-export default function LineChart({ series, height = 240, yFormat = (v) => v.toFixed(2), ariaLabel, zeroLine = false }) {
+export default function LineChart({ series, height = 240, yFormat = (v) => v.toFixed(2), ariaLabel, zeroLine = false,
+  yDomain = null, refLines = [], bars = null }) {
   const wrap = useRef(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState(null);
@@ -27,24 +32,31 @@ export default function LineChart({ series, height = 240, yFormat = (v) => v.toF
     return () => ro.disconnect();
   }, []);
 
-  const multi = series.length > 1;
+  const all = bars ? [...series, bars] : series;
+  const barSlot = series.length;
+  const multi = all.length > 1;
   const m = { top: 10, right: multi ? 104 : 16, bottom: 26, left: 60 };
   const iw = width - m.left - m.right;
   const ih = height - m.top - m.bottom;
 
   const model = useMemo(() => {
-    const dates = Array.from(new Set(series.flatMap((s) => s.points.map((p) => p.x)))).sort();
-    const ys = series.flatMap((s) => s.points.map((p) => p.y)).filter((v) => v !== null && Number.isFinite(v));
+    const dates = Array.from(new Set(all.flatMap((s) => s.points.map((p) => p.x)))).sort();
+    const ys = all.flatMap((s) => s.points.map((p) => p.y)).filter((v) => v !== null && Number.isFinite(v));
     if (!dates.length || !ys.length) return null;
-    let lo = Math.min(...ys), hi = Math.max(...ys);
-    if (zeroLine) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
-    if (lo === hi) { lo -= 1; hi += 1; }
-    const pad = (hi - lo) * 0.06;
-    lo -= pad; hi += pad;
+    let lo, hi;
+    if (yDomain) {
+      [lo, hi] = yDomain;
+    } else {
+      lo = Math.min(...ys); hi = Math.max(...ys);
+      if (zeroLine || bars) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+      if (lo === hi) { lo -= 1; hi += 1; }
+      const pad = (hi - lo) * 0.06;
+      lo -= pad; hi += pad;
+    }
     const t0 = Date.parse(dates[0]), t1 = Date.parse(dates[dates.length - 1]) || t0 + 1;
-    const lookup = series.map((s) => new Map(s.points.map((p) => [p.x, p.y])));
+    const lookup = all.map((s) => new Map(s.points.map((p) => [p.x, p.y])));
     return { dates, lo, hi, t0, t1: t1 === t0 ? t0 + 1 : t1, lookup };
-  }, [series, zeroLine]);
+  }, [series, bars, zeroLine, yDomain]); // eslint-disable-line react-hooks/exhaustive-deps -- `all` derives from series + bars
 
   if (!model) {
     return <Typography variant="body2" color="text.secondary">No data to chart.</Typography>;
@@ -52,7 +64,8 @@ export default function LineChart({ series, height = 240, yFormat = (v) => v.toF
   const x = (d) => m.left + ((Date.parse(d) - model.t0) / (model.t1 - model.t0)) * iw;
   const y = (v) => m.top + (1 - (v - model.lo) / (model.hi - model.lo)) * ih;
 
-  const yTicks = niceTicks(model.lo, model.hi, 5);
+  const yTicks = yDomain ? niceTicks(yDomain[0], yDomain[1], 4) : niceTicks(model.lo, model.hi, 5);
+  const barW = Math.max(1, (iw / model.dates.length) * 0.7);
   const xTicks = pickDates(model.dates, Math.max(2, Math.floor(iw / 110)));
 
   const paths = series.map((s) => {
@@ -66,7 +79,7 @@ export default function LineChart({ series, height = 240, yFormat = (v) => v.toF
   });
 
   // Direct end labels, nudged apart vertically so they never overlap.
-  const ends = series.map((s, i) => {
+  const ends = all.map((s, i) => {
     const last = [...s.points].reverse().find((p) => p.y !== null && Number.isFinite(p.y));
     return last ? { i, name: s.name, y: y(last.y) } : null;
   }).filter(Boolean).sort((a, b) => a.y - b.y);
@@ -99,9 +112,9 @@ export default function LineChart({ series, height = 240, yFormat = (v) => v.toF
     <Box ref={wrap} sx={{ position: 'relative', width: '100%' }}>
       {multi && (
         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mb: 0.5 }}>
-          {series.map((s, i) => (
+          {all.map((s, i) => (
             <Box key={s.name} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              <Box sx={{ width: 14, height: 2, bgcolor: VIZ.series[i] }} />
+              <Box sx={{ width: i === barSlot && bars ? 8 : 14, height: i === barSlot && bars ? 8 : 2, bgcolor: VIZ.series[i], opacity: i === barSlot && bars ? 0.5 : 1 }} />
               <Typography variant="caption" sx={{ color: VIZ.textSecondary }}>{s.name}</Typography>
             </Box>
           ))}
@@ -124,7 +137,14 @@ export default function LineChart({ series, height = 240, yFormat = (v) => v.toF
             <text x={m.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={VIZ.textSecondary}>{yFormat(t)}</text>
           </g>
         ))}
-        {zeroLine && model.lo < 0 && model.hi > 0 && (
+        {refLines.filter((r) => r > model.lo && r < model.hi).map((r) => (
+          <line key={`ref-${r}`} x1={m.left} x2={m.left + iw} y1={y(r)} y2={y(r)} stroke={VIZ.axis} strokeWidth={1} strokeDasharray="4 3" />
+        ))}
+        {bars && bars.points.map((p) => (p.y === null || !Number.isFinite(p.y) ? null : (
+          <rect key={`bar-${p.x}`} x={x(p.x) - barW / 2} width={barW} y={Math.min(y(0), y(p.y))} height={Math.abs(y(p.y) - y(0))}
+            fill={VIZ.series[barSlot]} opacity={0.5} />
+        )))}
+        {(zeroLine || bars) && model.lo < 0 && model.hi > 0 && (
           <line x1={m.left} x2={m.left + iw} y1={y(0)} y2={y(0)} stroke={VIZ.axis} strokeWidth={1} />
         )}
         {xTicks.map((d, i) => (
@@ -162,7 +182,7 @@ export default function LineChart({ series, height = 240, yFormat = (v) => v.toF
           }}
         >
           <Typography variant="caption" sx={{ color: VIZ.textSecondary }}>{hd}</Typography>
-          {series.map((s, i) => {
+          {all.map((s, i) => {
             const v = model.lookup[i].get(hd);
             return (
               <Box key={s.name} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
